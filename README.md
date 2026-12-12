@@ -29,8 +29,12 @@ exact lines of code, with citations it has checked.
   your code never leaves the machine. Claude, Gemini and any OpenAI-compatible
   server work too.
 
-Other LLM wiki tools take documents as input. Quire takes **repositories**,
-and treats git history as a source of facts.
+Quire is built on Andrej Karpathy's
+[LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f)
+pattern: instead of retrieving raw documents at question time, an LLM builds
+and maintains a persistent wiki, and answers by navigating it. Quire applies
+the pattern to **repositories** rather than documents, and adds what git
+knows: who wrote what, and which parts of the code change together.
 
 ## Quick start
 
@@ -376,28 +380,6 @@ every model answer.** Each guard exists because of a real failure:
 | The model copied the prompt's example query, five times | No copyable example; a repeated search is pointed out |
 | Ollama drops the start of an over-long prompt, where the question is (found in review, before it hit) | Every prompt is measured and shrunk, never the question |
 | A rebuild into another folder's wiki replaced it | One wiki folder belongs to one source folder |
-
-## Evaluation
-
-`scripts/eval_ask.py` asks 10 questions about quire's own code, twice each,
-with qwen3 8B, and checks that the answer states the fact found by hand in
-the code. One question at a time misleads: the model is not deterministic,
-so a change can look like a fix by luck.
-
-| Version | Score | Change |
-|---|---|---|
-| 1 | 9/20 | Baseline: pages, then source files, with checked citations |
-| 2 | 13/20 | Constants and default arguments listed from the AST |
-| 3 | 12/20 | Seed code search with the question's words, shown as code |
-| 4 | 6/20 | The same seed, shown only as pointers |
-| 5 | 16/20 | Seed removed; code abbreviations (ctx, max, num) mapped |
-| 6 | **17/20** | Prompts fitted to the context window (did not trigger on this small wiki) |
-
-Versions 3 and 4 stay in the table on purpose: lines that only shared words
-with the question looked like evidence, and the agent once answered "128
-steps" from an unrelated batch size. Noisy context is worse than none. In
-every version the failures were misses ("the code does not say"), not
-invented values.
 
 ## Limitations
 
