@@ -1,11 +1,19 @@
-# quire
+<p align="center">
+  <img src="docs/logo.svg" alt="quire logo" width="120">
+</p>
 
-> **quire**: a gathering of pages, folded and sewn together into a book.
+<h1 align="center">quire</h1>
 
-[![ci](https://github.com/Heni-Loukil/quire/actions/workflows/ci.yml/badge.svg)](https://github.com/Heni-Loukil/quire/actions/workflows/ci.yml)
-![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white)
-![License: MIT](https://img.shields.io/badge/license-MIT-green)
-![Runs locally](https://img.shields.io/badge/LLM-local_with_Ollama-000000?logo=ollama&logoColor=white)
+<p align="center">
+  <b>quire</b>: a gathering of pages, folded and sewn together into a book.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Heni-Loukil/quire/actions/workflows/ci.yml"><img src="https://github.com/Heni-Loukil/quire/actions/workflows/ci.yml/badge.svg" alt="ci"></a>
+  <img src="https://img.shields.io/badge/python-3.12%2B-3776AB?logo=python&logoColor=white" alt="Python 3.12+">
+  <img src="https://img.shields.io/badge/license-MIT-green" alt="License: MIT">
+  <img src="https://img.shields.io/badge/LLM-local_with_Ollama-000000?logo=ollama&logoColor=white" alt="Runs locally">
+</p>
 
 Point quire at a folder of git repositories. It reads the code and the git
 history, writes an interlinked Markdown wiki, and draws a knowledge graph of
