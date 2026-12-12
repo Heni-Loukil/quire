@@ -331,9 +331,22 @@ function untangle(list,passes,deadline){
 }
 function settle(steps,start){alpha=start;for(var w=0;w<steps;w++)tick();}
 // labels that would overlap at normal zoom: the other half of readability
-function overlaps(){var t=0,list=nodes.filter(visible);
-  for(var i=0;i<list.length;i++)for(var j=i+1;j<list.length;j++){var a=list[i],b=list[j];
-    if(Math.abs((a.y+a.r)-(b.y+b.r))<14&&Math.abs(a.x-b.x)<(a.lw+b.lw)/2-6)t++;}
+// labels keep their size on screen while the graph is scaled to fit the
+// window, so a big graph shown at 60% needs labels 1/0.6 times as far apart
+// in its own units: spacing is measured at the zoom the graph will open at
+function fitScale(){
+  var list=nodes.filter(visible);if(!list.length)return 1;
+  var b=bounds(list),vw=window.innerWidth||1280,vh=window.innerHeight||800,small=vw<760;
+  var left=small?16:Math.min(392,vw*0.3),right=small?16:40,top=small?170:60,bottom=small?70:60,label=small?70:90;
+  var aw=Math.max(vw-left-right-2*label,160),ah=Math.max(vh-top-bottom,160);
+  return Math.min(aw/Math.max(b.x1-b.x0,1),ah/Math.max(b.y1-b.y0,1),1);
+}
+function clash(a,b,s){
+  var dy=(b.y+b.r)-(a.y+a.r),dx=b.x-a.x,reach=((a.lw+b.lw)/2-6)*s,row=15*s;
+  return Math.abs(dy)<row&&Math.abs(dx)<reach?{dx:dx,dy:dy,reach:reach,row:row}:null;
+}
+function overlaps(){var t=0,list=nodes.filter(visible),s=1/fitScale();
+  for(var i=0;i<list.length;i++)for(var j=i+1;j<list.length;j++)if(clash(list[i],list[j],s))t++;
   return t;}
 var layoutStart=performance.now();
 // a time budget, not a size limit: a big graph gets fewer starts and less
@@ -357,19 +370,31 @@ seeds.forEach(function(seed,k){
 nodes.forEach(function(n,i){n.x=best.pos[i][0];n.y=best.pos[i][1];n.vx=n.vy=0;});
 // last, labels only: two labels that still overlap are nudged apart by the
 // few pixels they need, vertically first, since that disturbs the picture least
-(function separateLabels(){
-  var list=nodes.filter(visible);
-  for(var round=0;round<60;round++){
+// labels only: two labels that still overlap are nudged apart by the few
+// pixels they need. Run after the layout, and again whenever the simulation
+// comes to rest after a drag or a filter, since moving nodes undoes it
+function separateLabels(){
+  var list=nodes.filter(visible),s=1,round,stop=performance.now()+200;
+  for(round=0;round<300&&performance.now()<stop;round++){
+    // the fit scale shifts as labels spread the graph: measure it again often
+    if(round%8===0)s=1/fitScale();
     var moved=false;
     for(var i=0;i<list.length;i++)for(var j=i+1;j<list.length;j++){
-      var a=list[i],b=list[j],dy=(b.y+b.r)-(a.y+a.r),dx=b.x-a.x,reach=(a.lw+b.lw)/2-6;
-      if(Math.abs(dy)>=15||Math.abs(dx)>=reach)continue;
-      var needY=(15-Math.abs(dy))/2+0.5,up=dy>=0?1:-1;
-      a.y-=up*needY;b.y+=up*needY;moved=true;
+      var a=list[i],b=list[j],c=clash(a,b,s);if(!c)continue;
+      // move along whichever axis needs the fewest pixels: usually up or
+      // down by a line, sideways when two labels barely touch at their ends.
+      // A node held by the mouse stays put and the other one moves
+      var needY=(c.row-Math.abs(c.dy))/2+0.5*s,needX=(c.reach-Math.abs(c.dx))/2+0.5*s;
+      var wa=a.fx!==null?0:b.fx!==null?2:1,wb=2-wa;
+      if(needX<needY){var side=c.dx>=0?1:-1;a.x-=side*needX*wa;b.x+=side*needX*wb;}
+      else{var up=c.dy>=0?1:-1;a.y-=up*needY*wa;b.y+=up*needY*wb;}
+      moved=true;
     }
     if(!moved)break;
   }
-})();
+  return round;
+}
+best.score.labelRounds=separateLabels();
 best.score.overlapsAfterLabels=overlaps();best.score.ms=Math.round(performance.now()-layoutStart);
 console.info("QUIRE_LAYOUT "+JSON.stringify({first:firstScore,best:best.score,starts:starts}));
 
@@ -473,10 +498,14 @@ function draw(){
   });
   ctx.globalAlpha=1;
 }
+var wasMoving=false;
 function loop(){
   var moving=false;
   if(alpha>0.004&&!reduceMotion){tick();moving=true;}
   else if(alpha>0.004&&dragging){tick();moving=true;}
+  // the simulation just came to rest: spread any labels it pushed together
+  if(wasMoving&&!moving&&!dragging){separateLabels();dirty=true;}
+  wasMoving=moving&&!goal;
   if(goal){
     var p=Math.min(1,(performance.now()-goal.t0)/MOVE_MS),e=ease(p);
     var a=centreOf(goal.from),b=centreOf(goal.to);
@@ -488,9 +517,9 @@ function loop(){
   if(moving||dirty){draw();dirty=false;}
   requestAnimationFrame(loop);
 }
-// the layout above is final; the live simulation starts almost still, so the
-// page opens calm and only moves when a node is dragged
-alpha=0.02;requestAnimationFrame(loop);
+// the layout above has already settled: start at rest, so the picture opens
+// exactly as laid out instead of drifting and pulling labels back together
+alpha=0;requestAnimationFrame(loop);
 function reheat(a){alpha=Math.max(alpha,a);dirty=true;}
 
 /* ---------- pointer: pan, zoom, drag, pick ---------- */

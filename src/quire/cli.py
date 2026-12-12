@@ -117,7 +117,9 @@ def _build(args: argparse.Namespace) -> int:
         args.folder,
         args.out,
         _client(args),  # type: ignore[arg-type]
-        report=print,
+        # flushed line by line: a build takes minutes, and its progress must
+        # show live even when the output goes to a pipe or a log file
+        report=lambda line: print(line, flush=True),
         identity_overrides=overrides,
         suggest=args.suggest_links,
         full=args.full,
