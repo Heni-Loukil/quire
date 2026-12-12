@@ -1,0 +1,73 @@
+[build-system]
+requires = ["hatchling>=1.21"]
+build-backend = "hatchling.build"
+
+[project]
+name = "quire"
+version = "0.1.0"
+description = "Turn a folder of git repositories into an interlinked wiki and a knowledge graph of who built what, on a local LLM."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Heni Loukil" }]
+requires-python = ">=3.12"
+keywords = ["llm", "wiki", "knowledge-graph", "git", "ollama", "obsidian", "rag", "agents"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Documentation",
+]
+dependencies = [
+    "ollama>=0.6.2",
+    "pydantic>=2.13.5",
+]
+
+[project.optional-dependencies]
+# qdrant-client is here for the vector tests, which use a fake embedder
+dev = ["pytest>=8.0", "ruff>=0.8", "mypy>=1.14", "qdrant-client>=1.19.1"]
+cloud = [
+    "anthropic>=1.8.0",
+]
+vector = [
+    "qdrant-client>=1.19.1",
+    "sentence-transformers>=6.1.0",
+]
+gemini = [
+    "google-genai>=3.9.0",
+]
+openai = [
+    "openai>=3.66.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/Heni-Loukil/quire"
+Issues = "https://github.com/Heni-Loukil/quire/issues"
+
+[project.scripts]
+quire = "quire.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/quire"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "UP", "ANN", "B", "SIM", "PTH", "RUF"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+# optional providers and the vector extra are not installed in a plain dev setup
+[[tool.mypy.overrides]]
+module = ["anthropic", "anthropic.*", "openai", "openai.*", "google", "google.*", "sentence_transformers", "sentence_transformers.*"]
+ignore_missing_imports = true

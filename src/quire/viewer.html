@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__QUIRE_TITLE__</title>
+<style>
+/* Everything is in this one file on purpose: it opens from disk, offline. */
+:root{
+  --bg:#1e1e1e; --panel:rgba(38,38,38,.94); --panel-solid:#262626; --line:#363636; --fg:#dcddde; --muted:#8a8f98;
+  --concept:#8b95a7; --person:#a497f5; --project:#ece6da;
+  --imports:#8fa8ff; --cochange:#e2a65e; --mentions:#5fb8b4; --contrib:#a497f5; --similar:#e59ac4; --authored:#6d7380; --partof:#55595f;
+  --edge:#4a4d52; --label:#b4b7bc; --risk:#ef6b6b; --accent:#4da3ff; --shadow:0 8px 30px rgba(0,0,0,.35);
+  --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --mono:ui-monospace,"SF Mono",Consolas,"Liberation Mono",monospace;
+  color-scheme:dark;
+}
+:root[data-theme="light"]{
+  --bg:#ffffff; --panel:rgba(250,250,250,.96); --panel-solid:#fafafa; --line:#e3e3e3; --fg:#2b2b2b; --muted:#6f747c;
+  --concept:#8a93a4; --person:#6e5fd6; --project:#232a35;
+  --imports:#4c6fe0; --cochange:#c07a22; --mentions:#2c8f8a; --contrib:#6e5fd6; --similar:#b2437c; --authored:#b9bdc4; --partof:#d3d6da;
+  --edge:#d0d3d8; --label:#5c6068; --risk:#d9483b; --accent:#2d7ff9; --shadow:0 8px 30px rgba(20,30,50,.10);
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:14px/1.5 var(--font);overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+canvas.dragging{cursor:grabbing} canvas.pointing{cursor:pointer}
+.card{position:fixed;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);backdrop-filter:blur(8px)}
+button{font:inherit;color:var(--fg);background:transparent;border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:var(--muted)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+#top{top:16px;left:16px;width:min(360px,calc(100vw - 32px));padding:14px 16px}
+#brand{display:flex;align-items:baseline;gap:8px;margin-bottom:2px}
+#brand b{font-size:18px;letter-spacing:.2px}
+#brand span{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#stats{color:var(--muted);font-size:12.5px;margin-bottom:10px}
+#stats strong{color:var(--fg);font-weight:600}
+#search{position:relative}
+#q{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 10px 8px 32px}
+#search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);color:var(--muted)}
+#results{list-style:none;margin:6px 0 0;padding:0;max-height:260px;overflow:auto}
+#results li{display:flex;align-items:center;gap:8px;padding:6px 8px;border-radius:7px;cursor:pointer}
+#results li[aria-selected="true"],#results li:hover{background:color-mix(in srgb,var(--accent) 14%,transparent)}
+#results small{color:var(--muted);margin-left:auto;font-size:11.5px}
+.dot{width:9px;height:9px;border-radius:50%;flex:none}
+
+#legend{left:16px;bottom:16px;padding:12px 14px;width:min(260px,calc(100vw - 32px))}
+#legend h3{margin:0 0 6px;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);font-weight:600}
+#legend h3+div{margin-bottom:10px}
+.toggle{display:flex;align-items:center;gap:8px;width:100%;border:0;padding:3px 4px;border-radius:6px;text-align:left}
+.toggle:hover{background:color-mix(in srgb,var(--fg) 6%,transparent)}
+.toggle[aria-pressed="false"]{opacity:.38}
+.swatch{width:22px;height:0;border-top:2px solid;flex:none}
+.swatch.dash{border-top-style:dashed}
+.toggle small{margin-left:auto;color:var(--muted)}
+#risk{margin-top:2px;width:100%;display:flex;align-items:center;gap:8px;justify-content:flex-start}
+#risk[aria-pressed="true"]{border-color:var(--risk);background:color-mix(in srgb,var(--risk) 12%,transparent)}
+#group{width:100%;display:flex;align-items:center;gap:8px;margin-bottom:6px}
+#group small{margin-left:auto;color:var(--muted)}
+#group[aria-pressed="true"]{border-color:var(--similar);background:color-mix(in srgb,var(--similar) 12%,transparent)}
+#group:disabled{opacity:.4;cursor:default}
+#risk .ring{width:11px;height:11px;border-radius:50%;border:2px solid var(--risk);flex:none}
+#risk small{margin-left:auto;color:var(--muted)}
+
+#panel{top:16px;right:16px;bottom:16px;width:min(380px,calc(100vw - 32px));padding:18px 20px;overflow:auto;transform:translateX(calc(100% + 24px));transition:transform .22s ease}
+#panel.open{transform:none}
+#close{position:absolute;top:12px;right:12px;border:0;font-size:18px;line-height:1;padding:4px 8px;color:var(--muted)}
+.kind{font:600 11px var(--mono);letter-spacing:1px;text-transform:uppercase}
+#panel h2{margin:4px 0 8px;font-size:20px;line-height:1.25;padding-right:24px}
+#panel p{margin:0 0 12px;color:var(--fg)}
+#panel h4{margin:16px 0 6px;font-size:11px;letter-spacing:1.2px;text-transform:uppercase;color:var(--muted);font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 8px;font-size:13px;background:transparent}
+.rel{list-style:none;margin:0;padding:0}
+.rel li{display:flex;align-items:baseline;gap:8px;padding:4px 0;border-bottom:1px solid color-mix(in srgb,var(--line) 60%,transparent)}
+.rel li:last-child{border-bottom:0}
+.rel button{border:0;padding:0;text-align:left;color:var(--fg);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--fg) 30%,transparent);text-underline-offset:3px}
+.rel small{margin-left:auto;color:var(--muted);white-space:nowrap}
+.src{font:12px var(--mono);color:var(--muted);word-break:break-all;margin:2px 0}
+.callout{border:1px solid var(--risk);background:color-mix(in srgb,var(--risk) 10%,transparent);border-radius:9px;padding:9px 12px;margin:12px 0;font-size:13.5px}
+.callout b{color:var(--risk)}
+.muted{color:var(--muted)}
+a{color:var(--accent)}
+
+#tools{right:16px;bottom:16px;display:flex;gap:6px;padding:6px;transition:right .22s ease}
+body.panel-open #tools{right:min(412px,calc(100vw - 16px))}
+#tools button{width:34px;height:34px;padding:0;display:grid;place-items:center}
+#hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);color:var(--muted);font-size:12px;pointer-events:none;white-space:nowrap}
+#empty{position:fixed;inset:0;display:none;place-items:center;color:var(--muted);font-size:15px}
+
+@media (max-width:760px){
+  #legend{display:none} #hint{display:none}
+  #panel{top:auto;height:55vh}
+  body.panel-open #tools{right:16px;bottom:calc(55vh + 24px)}
+}
+@media (prefers-reduced-motion:reduce){#panel,#tools{transition:none}}
+body.still #panel,body.still #tools{transition:none}
+</style>
+</head>
+<body>
+<canvas id="graph" aria-label="Knowledge graph of concepts, people and projects. Use the search box to select a node; its details open in a side panel."></canvas>
+<div id="empty">This wiki has no concept pages yet.</div>
+
+<section class="card" id="top" aria-label="Search">
+  <div id="brand"><b>quire</b><span id="projects"></span></div>
+  <div id="stats"></div>
+  <div id="search">
+    <svg width="15" height="15" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="5" fill="none" stroke="currentColor" stroke-width="1.6"/><line x1="11" y1="11" x2="15" y2="15" stroke="currentColor" stroke-width="1.6"/></svg>
+    <input id="q" type="search" placeholder="Search concepts, people, aliases  ( / )" autocomplete="off" aria-controls="results" aria-label="Search the graph">
+    <ul id="results" role="listbox"></ul>
+  </div>
+</section>
+
+<section class="card" id="legend" aria-label="Legend and filters">
+  <h3>Nodes</h3><div id="node-toggles"></div>
+  <h3>Links <span style="text-transform:none;letter-spacing:0;font-weight:400">(coloured on hover; same idea always faintly)</span></h3><div id="edge-toggles"></div>
+  <button id="group" type="button" aria-pressed="false" title="Draw the same idea from different projects as one node"><span class="swatch" style="border-color:var(--similar)"></span>Group similar ideas<small id="group-count"></small></button>
+  <button id="risk" type="button" aria-pressed="false" title="Concepts whose source files only one person has touched"><span class="ring"></span>Knowledge risk<small id="risk-count"></small></button>
+</section>
+
+<aside class="card" id="panel" aria-live="polite" aria-label="Details"><button id="close" type="button" aria-label="Close details">×</button><div id="detail"></div></aside>
+
+<div class="card" id="tools">
+  <button type="button" id="zin" aria-label="Zoom in" title="Zoom in">+</button>
+  <button type="button" id="zout" aria-label="Zoom out" title="Zoom out">−</button>
+  <button type="button" id="fit" aria-label="Fit to screen" title="Fit to screen (F)"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+  <button type="button" id="theme" aria-label="Switch theme" title="Switch theme"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="5.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M7 1.5a5.5 5.5 0 0 1 0 11z" fill="currentColor"/></svg></button>
+</div>
+<div id="hint">click a node to focus · Esc to zoom out · drag to move · scroll to zoom · / to search</div>
+
+<script>
+(function(){
+"use strict";
+var DATA = /*__QUIRE_DATA__*/null;
+var panel=document.getElementById("panel"),detail=document.getElementById("detail");
+
+/* ---------- theme ---------- */
+var root=document.documentElement;
+function lsGet(k){try{return localStorage.getItem(k);}catch(e){return null;}}
+function lsSet(k,v){try{localStorage.setItem(k,v);}catch(e){}}
+var urlTheme=(location.search.match(/[?&]theme=(dark|light)/)||[])[1];
+var savedTheme=urlTheme||lsGet("quire-theme");
+var prefersLight=window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches;
+root.setAttribute("data-theme",savedTheme||(prefersLight?"light":"dark"));
+var reduceMotion=window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches;
+var css={};
+function readColors(){var s=getComputedStyle(root);["bg","fg","muted","line","concept","person","project","imports","cochange","mentions","contrib","similar","authored","partof","risk","accent","edge","label"].forEach(function(k){css[k]=s.getPropertyValue("--"+k).trim();});}
+readColors();
+
+/* ---------- data ---------- */
+var nodes=(DATA&&DATA.nodes)||[], edges=(DATA&&DATA.edges)||[], stats=(DATA&&DATA.stats)||{};
+if(!nodes.length){document.getElementById("empty").style.display="grid";}
+var byId={}; nodes.forEach(function(n){byId[n.id]=n;n.out=[];n.inn=[];n.deg=0;});
+edges=edges.filter(function(e){return byId[e.source]&&byId[e.target];});
+edges.forEach(function(e){e.s=byId[e.source];e.t=byId[e.target];e.s.out.push(e);e.t.inn.push(e);if(e.kind!=="PART_OF"){e.s.deg++;e.t.deg++;}});
+nodes.forEach(function(n){
+  n.single=n.type==="concept"&&(n.authors||[]).length===1;
+  // small nodes, sized gently by connections: the graph should read as a
+  // map, not as a set of buttons
+  if(n.type==="project")n.r=7+Math.sqrt(n.deg)*0.45;
+  else if(n.type==="person")n.r=4+Math.sqrt(n.deg)*0.7;
+  else n.r=3.5+Math.sqrt(n.deg)*0.9;
+  // the width a label takes at normal zoom, so the layout can keep labels apart
+  n.lw=Math.min(n.label.length,38)*5.9+8;
+});
+
+var NODE_TYPES=[["concept","Concepts"],["person","People"],["project","Projects"]];
+var EDGE_TYPES=[
+  ["SIMILAR","Same idea elsewhere","similar",false,"the same idea, built again in another project"],
+  ["MENTIONS","Mentions","mentions",false,"one page names another"],
+  ["IMPORTS","Imports","imports",false,"code of one imports the other"],
+  ["CHANGES_WITH","Changed together","cochange",true,"files changed in the same commits"],
+  ["CONTRIBUTED_TO","Contributed to","contrib",false,"a person worked on the project, thicker means more of it; shown when concepts are hidden"],
+  ["AUTHORED","Authored","authored",false,"a person touched the source files"],
+  ["PART_OF","Part of project","partof",false,"concept belongs to a project"]
+];
+var showNode={concept:true,person:true,project:true};
+// ?view=overview opens on people and projects only, for a shareable summary
+if(/[?&]view=overview/.test(location.search))showNode.concept=false;
+var startGrouped=/[?&]group=1/.test(location.search);
+var showEdge={SIMILAR:true,MENTIONS:true,IMPORTS:true,CHANGES_WITH:true,CONTRIBUTED_TO:true,AUTHORED:true,PART_OF:true};
+var riskMode=false,groupMode=false;
+// "group similar ideas": the pages stay separate in the data; on screen, each
+// set of pages linked as the same idea is pulled together and drawn as one
+var groupOf={};
+function buildGroups(){
+  groupOf={};var seen={};
+  nodes.forEach(function(n){
+    if(n.type!=="concept"||seen[n.id])return;
+    var stack=[n],members=[];seen[n.id]=1;
+    while(stack.length){var m=stack.pop();members.push(m);
+      m.out.concat(m.inn).forEach(function(e){if(e.kind!=="SIMILAR")return;var o=e.s===m?e.t:e.s;if(!seen[o.id]){seen[o.id]=1;stack.push(o);}});}
+    if(members.length<2)return;
+    var lead=members.slice().sort(function(a,b){return b.deg-a.deg;})[0];
+    var projects={};members.forEach(function(m){projects[m.repo]=1;});
+    var g={lead:lead,members:members,projects:Object.keys(projects).length};
+    members.forEach(function(m){groupOf[m.id]=g;});
+  });
+}
+function hiddenByGroup(n){var g=groupMode&&groupOf[n.id];return!!g&&g.lead!==n;}
+
+/* ---------- layout: a small force simulation ---------- */
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;var t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+var rand=rng(42);
+var projects=nodes.filter(function(n){return n.type==="project";});
+var conceptCount={};nodes.forEach(function(n){if(n.type==="concept")conceptCount[n.repo]=(conceptCount[n.repo]||0)+1;});
+var authoredBy={};edges.forEach(function(e){if(e.kind==="AUTHORED")(authoredBy[e.s.id]=authoredBy[e.s.id]||[]).push(e.t);});
+
+// each project gets its own area on a ring, its concepts around it, and a
+// person starts between the projects they worked on: clusters first, so the
+// simulation refines a sensible picture instead of untangling a random one
+function place(seed){
+  rand=rng(seed);
+  var total=nodes.filter(function(n){return n.type==="concept";}).length;
+  var R=projects.length>1?120+60*Math.sqrt(total):0;
+  var turn=rand()*Math.PI*2;
+  projects.slice().sort(function(a,b){return(conceptCount[b.label]||0)-(conceptCount[a.label]||0);})
+    .forEach(function(p,i){var a=turn+i/projects.length*Math.PI*2;p.x=Math.cos(a)*R;p.y=Math.sin(a)*R;});
+  nodes.forEach(function(n){
+    if(n.type==="concept"){var home=byId["r:"+n.repo],spread=50+22*Math.sqrt(conceptCount[n.repo]||1);
+      var a=rand()*Math.PI*2,d=spread*(0.3+rand()*0.7);n.x=(home?home.x:0)+Math.cos(a)*d;n.y=(home?home.y:0)+Math.sin(a)*d;}
+  });
+  nodes.forEach(function(n){
+    if(n.type!=="person")return;
+    var mine=authoredBy[n.id]||[],x=0,y=0;mine.forEach(function(c){x+=c.x;y+=c.y;});
+    n.x=mine.length?x/mine.length:0;n.y=mine.length?y/mine.length:0;n.x+=(rand()-.5)*40;n.y+=(rand()-.5)*40;
+  });
+  nodes.forEach(function(n){n.vx=0;n.vy=0;n.fx=null;n.fy=null;});
+}
+
+var REST={SIMILAR:170,MENTIONS:110,IMPORTS:100,CHANGES_WITH:95,CONTRIBUTED_TO:240,AUTHORED:220,PART_OF:140};
+// a person linked to thirty concepts used to drag every project into the
+// middle; their links now barely pull, and a project holds its own concepts
+var PULL={SIMILAR:0.02,MENTIONS:0.05,IMPORTS:0.06,CHANGES_WITH:0.06,CONTRIBUTED_TO:0.006,AUTHORED:0.004,PART_OF:0.04};
+var alpha=1;
+function visible(n){return showNode[n.type];}
+function edgeOn(e){
+  // person to project is a shortcut through the concepts: shown only when the
+  // concepts are hidden, where it is the one way to see who worked where
+  if(e.kind==="CONTRIBUTED_TO"&&showNode.concept)return false;
+  return showEdge[e.kind]&&visible(e.s)&&visible(e.t);
+}
+function tick(){
+  var live=nodes.filter(visible),i,j,a,b,dx,dy,d2,d,f;
+  for(i=0;i<live.length;i++){a=live[i];
+    for(j=i+1;j<live.length;j++){b=live[j];
+      dx=b.x-a.x;dy=b.y-a.y;d2=dx*dx+dy*dy;
+      if(d2>490000)continue;
+      if(d2<1){dx=rand()-.5;dy=rand()-.5;d2=1;}
+      d=Math.sqrt(d2);
+      f=(a.type==="concept"&&b.type==="concept"&&a.repo===b.repo?2600:1600)/d2*alpha;
+      // leave room for the labels under each node, not only for the circles
+      var min=a.r+b.r+26;if(d<min)f+=(min-d)/d*0.5;
+      // projects keep their distance, so their clusters do not overlap
+      // in proportion to size: two big clusters need room, a one page
+      // project does not, and pushing it away only shrinks everything else
+      if(a.type==="project"&&b.type==="project")f+=900*Math.sqrt((conceptCount[a.label]||1)*(conceptCount[b.label]||1))/d2*alpha;
+      else if(a.type==="concept"&&b.type==="concept"&&a.repo!==b.repo)f+=900/d2*alpha;
+      var ux=dx/d,uy=dy/d;a.vx-=ux*f;a.vy-=uy*f;b.vx+=ux*f;b.vy+=uy*f;
+      // two labels on nearly the same line that would overlap: push the
+      // nodes apart sideways, and a little vertically, until the text fits
+      var reach=(a.lw+b.lw)/2;
+      if(Math.abs(dy)<18&&Math.abs(dx)<reach){
+        var push=(reach-Math.abs(dx))*0.06*Math.max(alpha,0.08),side=dx>=0?1:-1;
+        a.vx-=side*push;b.vx+=side*push;
+        var lift=(18-Math.abs(dy))*0.04*Math.max(alpha,0.08),up=dy>=0?1:-1;
+        a.vy-=up*lift;b.vy+=up*lift;}}}
+  edges.forEach(function(e){if(!edgeOn(e))return;
+    dx=e.t.x-e.s.x;dy=e.t.y-e.s.y;d=Math.sqrt(dx*dx+dy*dy)||1;
+    var k=PULL[e.kind]*(e.kind==="CHANGES_WITH"?Math.min(1+Math.log2(e.weight||1)*0.4,2.2):1);
+    f=(d-REST[e.kind])/d*k*alpha;e.s.vx+=dx*f;e.s.vy+=dy*f;e.t.vx-=dx*f;e.t.vy-=dy*f;});
+  if(groupMode)live.forEach(function(n){var g=groupOf[n.id];if(!g||g.lead===n)return;
+    var l=g.lead;n.vx+=(l.x-n.x)*0.25*alpha+(l.x-n.x)*0.02;n.vy+=(l.y-n.y)*0.25*alpha+(l.y-n.y)*0.02;});
+  live.forEach(function(n){
+    // cohesion: a concept stays near its project, a person near their work
+    if(n.type==="concept"){var home=byId["r:"+n.repo];if(home&&visible(home)){n.vx+=(home.x-n.x)*0.004*alpha;n.vy+=(home.y-n.y)*0.004*alpha;}}
+    else if(n.type==="person"){var mine=(authoredBy[n.id]||[]).filter(visible);if(mine.length){var mx=0,my=0;mine.forEach(function(c){mx+=c.x;my+=c.y;});
+      n.vx+=(mx/mine.length-n.x)*0.01*alpha;n.vy+=(my/mine.length-n.y)*0.01*alpha;}}
+    // small, loosely linked parts drift outward and stretch the picture;
+    // the fewer links a node has, the more it is held towards the centre
+    var hold=n.type==="project"?0.006:0.002+0.004/Math.max(n.deg,1);
+    n.vx-=n.x*hold*alpha;n.vy-=n.y*hold*alpha;
+    if(n.fx!==null){n.x=n.fx;n.y=n.fy;n.vx=n.vy=0;return;}
+    n.vx*=0.62;n.vy*=0.62;n.x+=n.vx;n.y+=n.vy;});
+  alpha*=0.985;
+}
+buildGroups();groupMode=startGrouped;
+
+/* ---------- initial layout: fewest crossings ----------
+   The simulation spreads nodes out but never looks at crossing lines. So
+   after it settles, nearby concepts of the same project try swapping places,
+   and a swap stays only if fewer lines cross. The whole layout is run from
+   three starts and the one with the fewest crossings is kept. Crossings of the
+   faint person and project lines count less than crossings between ideas. */
+var CROSS_W={SIMILAR:1,MENTIONS:1,IMPORTS:1,CHANGES_WITH:1,AUTHORED:0.35,PART_OF:0.25,CONTRIBUTED_TO:0.35};
+function orient(p,q,r){return(q.x-p.x)*(r.y-p.y)-(q.y-p.y)*(r.x-p.x);}
+function cross(a,b){
+  if(a.s===b.s||a.s===b.t||a.t===b.s||a.t===b.t)return 0;
+  var d1=orient(b.s,b.t,a.s),d2=orient(b.s,b.t,a.t),d3=orient(a.s,a.t,b.s),d4=orient(a.s,a.t,b.t);
+  return((d1>0)!==(d2>0)&&(d3>0)!==(d4>0))?CROSS_W[a.kind]*CROSS_W[b.kind]:0;
+}
+function layoutEdges(){return edges.filter(edgeOn);}
+function crossings(list){var t=0,raw=0;for(var i=0;i<list.length;i++)for(var j=i+1;j<list.length;j++){var c=cross(list[i],list[j]);if(c){t+=c;raw++;}}return{weighted:t,raw:raw};}
+function untangle(list,passes,deadline){
+  var touching={},at=new Map();
+  list.forEach(function(e,i){at.set(e,i);(touching[e.s.id]=touching[e.s.id]||[]).push(e);(touching[e.t.id]=touching[e.t.id]||[]).push(e);});
+  // crossings that involve a or b, each pair counted once. Positions come from
+  // a map: looking them up in the list here made a 300 node graph take 74 s
+  function local(a,b){
+    var mine=Array.from(new Set((touching[a.id]||[]).concat(touching[b.id]||[]))),own=new Set(mine),t=0;
+    for(var i=0;i<mine.length;i++){var e=mine[i],ie=at.get(e);
+      for(var j=0;j<list.length;j++){var f=list[j];if(f===e||(own.has(f)&&j<ie))continue;t+=cross(e,f);}}
+    return t;
+  }
+  var concepts=nodes.filter(function(n){return n.type==="concept"&&visible(n);});
+  for(var pass=0;pass<passes;pass++){
+    var improved=false;
+    concepts.forEach(function(a){
+      if(performance.now()>deadline)return;
+      var near=concepts.filter(function(b){return b!==a&&b.repo===a.repo;})
+        .sort(function(b,c){return Math.hypot(b.x-a.x,b.y-a.y)-Math.hypot(c.x-a.x,c.y-a.y);}).slice(0,6);
+      near.forEach(function(b){
+        var before=local(a,b),ax=a.x,ay=a.y;a.x=b.x;a.y=b.y;b.x=ax;b.y=ay;
+        if(local(a,b)<before-1e-9)improved=true;else{b.x=a.x;b.y=a.y;a.x=ax;a.y=ay;}
+      });
+    });
+    if(!improved)break;
+  }
+}
+function settle(steps,start){alpha=start;for(var w=0;w<steps;w++)tick();}
+// labels that would overlap at normal zoom: the other half of readability
+function overlaps(){var t=0,list=nodes.filter(visible);
+  for(var i=0;i<list.length;i++)for(var j=i+1;j<list.length;j++){var a=list[i],b=list[j];
+    if(Math.abs((a.y+a.r)-(b.y+b.r))<14&&Math.abs(a.x-b.x)<(a.lw+b.lw)/2-6)t++;}
+  return t;}
+var layoutStart=performance.now();
+// a time budget, not a size limit: a big graph gets fewer starts and less
+// untangling, a slightly less polished picture, never a frozen page
+var BUDGET_MS=1500,seeds=[42,7,1337],best=null,firstScore=null,starts=0;
+seeds.forEach(function(seed,k){
+  if(k>0&&performance.now()-layoutStart>BUDGET_MS*0.4)return;
+  starts++;
+  place(seed);settle(320,1);
+  var list=layoutEdges();
+  if(firstScore===null){firstScore=crossings(list);firstScore.overlaps=overlaps();}
+  untangle(list,3,layoutStart+BUDGET_MS*(k+1)/seeds.length);settle(140,0.12);
+  var score=crossings(list);score.overlaps=overlaps();
+  // one overlapping pair of labels costs about as much as three crossings;
+  // a sprawling picture costs too, since fitting it shrinks every label
+  var b=bounds(nodes.filter(visible));score.spread=Math.round(Math.hypot(b.x1-b.x0,b.y1-b.y0));
+  var cost=score.weighted+3*score.overlaps+score.spread/40;
+  if(!best||cost<best.cost)
+    best={score:score,cost:cost,pos:nodes.map(function(n){return[n.x,n.y];})};
+});
+nodes.forEach(function(n,i){n.x=best.pos[i][0];n.y=best.pos[i][1];n.vx=n.vy=0;});
+// last, labels only: two labels that still overlap are nudged apart by the
+// few pixels they need, vertically first, since that disturbs the picture least
+(function separateLabels(){
+  var list=nodes.filter(visible);
+  for(var round=0;round<60;round++){
+    var moved=false;
+    for(var i=0;i<list.length;i++)for(var j=i+1;j<list.length;j++){
+      var a=list[i],b=list[j],dy=(b.y+b.r)-(a.y+a.r),dx=b.x-a.x,reach=(a.lw+b.lw)/2-6;
+      if(Math.abs(dy)>=15||Math.abs(dx)>=reach)continue;
+      var needY=(15-Math.abs(dy))/2+0.5,up=dy>=0?1:-1;
+      a.y-=up*needY;b.y+=up*needY;moved=true;
+    }
+    if(!moved)break;
+  }
+})();
+best.score.overlapsAfterLabels=overlaps();best.score.ms=Math.round(performance.now()-layoutStart);
+console.info("QUIRE_LAYOUT "+JSON.stringify({first:firstScore,best:best.score,starts:starts}));
+
+/* ---------- canvas, camera ---------- */
+var canvas=document.getElementById("graph"),ctx=canvas.getContext("2d");
+var W=0,H=0,dpr=1,cam={x:0,y:0,k:1},goal=null,dirty=true;
+function resize(){dpr=window.devicePixelRatio||1;W=window.innerWidth;H=window.innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;dirty=true;}
+window.addEventListener("resize",resize);resize();
+function toWorld(sx,sy){return{x:(sx-cam.x)/cam.k,y:(sy-cam.y)/cam.k};}
+function bounds(list){var x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;list.forEach(function(n){x0=Math.min(x0,n.x-n.r);y0=Math.min(y0,n.y-n.r);x1=Math.max(x1,n.x+n.r);y1=Math.max(y1,n.y+n.r);});return{x0:x0,y0:y0,x1:x1,y1:y1};}
+function frame(list,pad){
+  if(!list.length)return{x:W/2,y:H/2,k:1};
+  var b=bounds(list),small=W<760,p=pad||60;
+  // the cards sit at the left on a laptop, at the top and bottom on a phone
+  var left=small?16:Math.min(392,W*0.3),right=small?16:panelOpen()?Math.min(412,W*0.4):40;
+  var top=small?170:p,bottom=small?(panelOpen()?H*0.55+20:70):p;
+  // labels are centred under nodes and can be wider than them: keep room
+  var label=small?70:90;
+  var aw=Math.max(W-left-right-2*label,160),ah=Math.max(H-top-bottom,160);
+  var k=Math.min(aw/Math.max(b.x1-b.x0,1),ah/Math.max(b.y1-b.y0,1),2.2);
+  return{k:k,x:left+label+aw/2-(b.x0+b.x1)/2*k,y:top+ah/2-(b.y0+b.y1)/2*k};
+}
+// camera moves are timed and eased (slow, fast, slow), and the zoom is
+// interpolated on a log scale, so zooming in by 4x feels as even as zooming
+// in by 2x twice. The point at the centre of the screen travels in a straight
+// line in the graph's own coordinates, which keeps the motion from swinging.
+var MOVE_MS=650;
+function ease(t){return t<0.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;}
+function centreOf(c){return{x:(W/2-c.x)/c.k,y:(H/2-c.y)/c.k};}
+function moveTo(t){
+  if(reduceMotion){cam=t;goal=null;dirty=true;return;}
+  goal={from:{x:cam.x,y:cam.y,k:cam.k},to:t,t0:performance.now()};dirty=true;
+}
+function fit(){moveTo(frame(nodes.filter(visible),60));}
+cam=frame(nodes.filter(visible),60);
+
+/* ---------- focus ---------- */
+var hover=null,selected=null,matches=null;
+function neighbours(n){var s=new Set([n]);n.out.concat(n.inn).forEach(function(e){if(edgeOn(e)){s.add(e.s);s.add(e.t);}});return s;}
+function focusSet(){var n=hover||selected;return n?neighbours(n):null;}
+
+/* ---------- drawing ---------- */
+function colorOf(n){return css[n.type];}
+function draw(){
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=css.bg;ctx.fillRect(0,0,W,H);
+  ctx.setTransform(dpr*cam.k,0,0,dpr*cam.k,dpr*cam.x,dpr*cam.y);
+  var focus=focusSet(),px=1/cam.k;
+  var order=["PART_OF","AUTHORED","CONTRIBUTED_TO","MENTIONS","CHANGES_WITH","IMPORTS","SIMILAR"],centre=hover||selected;
+  var hue={SIMILAR:css.similar,IMPORTS:css.imports,CHANGES_WITH:css.cochange,MENTIONS:css.mentions,CONTRIBUTED_TO:css.contrib,AUTHORED:css.authored,PART_OF:css.partof};
+  order.forEach(function(kind){
+    edges.forEach(function(e){
+      if(e.kind!==kind||!edgeOn(e))return;
+      var touches=centre&&(e.s===centre||e.t===centre);
+      var faded=(centre&&!touches)||(riskMode&&!(e.s.single||e.t.single))||(matches&&!(matches.has(e.s)||matches.has(e.t)));
+      // like Obsidian: every link is the same quiet grey line; a link takes
+      // its kind's colour only when the node it touches is in focus
+      if(kind==="SIMILAR"&&groupMode&&groupOf[e.s.id]&&groupOf[e.s.id]===groupOf[e.t.id])return;
+      // a link to the same idea in another project is the one worth seeing
+      // at a glance, so it keeps its colour even when nothing is in focus
+      ctx.strokeStyle=(touches||kind==="SIMILAR")?hue[kind]:css.edge;
+      // at rest a faint tint: enough to spot a bridge between two projects,
+      // not enough to compete with whatever is in focus
+      ctx.globalAlpha=faded?0.06:touches?0.95:kind==="SIMILAR"?0.38:(kind==="PART_OF"?0.45:0.7);
+      var lw=touches?1.4:(kind==="CHANGES_WITH"?0.6+Math.min(Math.log2(e.weight||1),3)*0.25:0.6);
+      if(kind==="SIMILAR")lw=touches?2:1.1;
+      // more concepts worked on, a thicker line to the project
+      if(kind==="CONTRIBUTED_TO")lw=(touches?1.2:0.8)+Math.min(Math.log2(e.weight||1),4)*0.45;
+      ctx.lineWidth=lw*px;
+      ctx.beginPath();ctx.moveTo(e.s.x,e.s.y);ctx.lineTo(e.t.x,e.t.y);ctx.stroke();
+    });
+  });
+  ctx.setLineDash([]);
+  var live=nodes.filter(visible);
+  live.forEach(function(n){
+    if(hiddenByGroup(n))return;
+    var on=!focus||focus.has(n);
+    var dimmed=!on||(riskMode&&n.type==="concept"&&!n.single)||(matches&&!matches.has(n));
+    ctx.globalAlpha=dimmed?0.16:1;
+    ctx.beginPath();ctx.arc(n.x,n.y,n.r,0,Math.PI*2);
+    ctx.fillStyle=(n===hover||n===selected)?css.accent:colorOf(n);ctx.fill();
+    if(riskMode&&n.single){ctx.globalAlpha=1;ctx.lineWidth=1.6*px;ctx.strokeStyle=css.risk;ctx.beginPath();ctx.arc(n.x,n.y,n.r+3*px,0,Math.PI*2);ctx.stroke();}
+  });
+  ctx.textAlign="center";ctx.textBaseline="top";
+  // every node keeps its label. Labels fade in as you zoom, like Obsidian;
+  // the node in focus and its neighbours are always labelled
+  var family=getComputedStyle(document.body).fontFamily,zoomFade=Math.max(0,Math.min(1,(cam.k-0.35)/0.35));
+  live.forEach(function(n){
+    var inFocus=focus&&focus.has(n),hit=matches&&matches.has(n);
+    if((focus&&!inFocus)||(matches&&!hit))return;
+    var strong=n===hover||n===selected;
+    var a=inFocus||hit||strong?1:(n.type==="project"?Math.max(zoomFade,0.85):zoomFade);
+    if(a<0.05)return;
+    var size=(strong?12.5:n.type==="project"?12:11)*px;
+    ctx.font=(strong||n.type==="project"?"600 ":"400 ")+size+"px "+family;
+    if(hiddenByGroup(n))return;
+    var label=n.label.length>38?n.label.slice(0,36)+"…":n.label;
+    var grp=groupMode&&groupOf[n.id];if(grp)label+=" · "+grp.projects+" projects";
+    ctx.globalAlpha=a;ctx.lineWidth=3*px;ctx.strokeStyle=css.bg;ctx.lineJoin="round";
+    ctx.strokeText(label,n.x,n.y+n.r+4*px);
+    ctx.fillStyle=strong?css.fg:css.label;ctx.fillText(label,n.x,n.y+n.r+4*px);
+  });
+  ctx.globalAlpha=1;
+}
+function loop(){
+  var moving=false;
+  if(alpha>0.004&&!reduceMotion){tick();moving=true;}
+  else if(alpha>0.004&&dragging){tick();moving=true;}
+  if(goal){
+    var p=Math.min(1,(performance.now()-goal.t0)/MOVE_MS),e=ease(p);
+    var a=centreOf(goal.from),b=centreOf(goal.to);
+    var k=goal.from.k*Math.pow(goal.to.k/goal.from.k,e);
+    var c={x:a.x+(b.x-a.x)*e,y:a.y+(b.y-a.y)*e};
+    cam={x:W/2-c.x*k,y:H/2-c.y*k,k:k};
+    if(p>=1){cam={x:goal.to.x,y:goal.to.y,k:goal.to.k};goal=null;}
+    moving=true;}
+  if(moving||dirty){draw();dirty=false;}
+  requestAnimationFrame(loop);
+}
+// the layout above is final; the live simulation starts almost still, so the
+// page opens calm and only moves when a node is dragged
+alpha=0.02;requestAnimationFrame(loop);
+function reheat(a){alpha=Math.max(alpha,a);dirty=true;}
+
+/* ---------- pointer: pan, zoom, drag, pick ---------- */
+var pointers=new Map(),dragging=null,panning=false,moved=0,last=null,pinch=null;
+function pick(sx,sy){var p=toWorld(sx,sy),best=null,bd=1e9;
+  nodes.forEach(function(n){if(!visible(n)||hiddenByGroup(n))return;var d=Math.hypot(n.x-p.x,n.y-p.y);if(d<n.r+5/cam.k&&d<bd){bd=d;best=n;}});return best;}
+canvas.addEventListener("pointerdown",function(ev){
+  canvas.setPointerCapture(ev.pointerId);pointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});moved=0;last={x:ev.clientX,y:ev.clientY};
+  if(pointers.size===2){var ps=Array.from(pointers.values());pinch={d:Math.hypot(ps[0].x-ps[1].x,ps[0].y-ps[1].y),k:cam.k};dragging=null;panning=false;return;}
+  var n=pick(ev.clientX,ev.clientY);
+  if(n){dragging=n;var p=toWorld(ev.clientX,ev.clientY);n.fx=p.x;n.fy=p.y;canvas.classList.add("dragging");}
+  else{panning=true;canvas.classList.add("dragging");}
+});
+canvas.addEventListener("pointermove",function(ev){
+  if(pointers.has(ev.pointerId))pointers.set(ev.pointerId,{x:ev.clientX,y:ev.clientY});
+  if(pinch&&pointers.size===2){var ps=Array.from(pointers.values()),d=Math.hypot(ps[0].x-ps[1].x,ps[0].y-ps[1].y);
+    zoomAt((ps[0].x+ps[1].x)/2,(ps[0].y+ps[1].y)/2,pinch.k*d/pinch.d/cam.k);return;}
+  if(dragging){var p=toWorld(ev.clientX,ev.clientY);dragging.fx=p.x;dragging.fy=p.y;moved+=Math.abs(ev.movementX)+Math.abs(ev.movementY);reheat(0.18);return;}
+  if(panning&&last){cam.x+=ev.clientX-last.x;cam.y+=ev.clientY-last.y;moved+=Math.abs(ev.clientX-last.x)+Math.abs(ev.clientY-last.y);last={x:ev.clientX,y:ev.clientY};goal=null;dirty=true;return;}
+  var n=pick(ev.clientX,ev.clientY);if(n!==hover){hover=n;canvas.classList.toggle("pointing",!!n);dirty=true;}
+});
+function release(ev){
+  pointers.delete(ev.pointerId);if(pointers.size<2)pinch=null;
+  // a click (not a drag) opens the node and glides the camera to it and its neighbours
+  if(dragging){var n=dragging;n.fx=null;n.fy=null;if(moved<4)focusOn(n,true);dragging=null;}
+  else if(panning&&moved<4){select(null);}
+  panning=false;canvas.classList.remove("dragging");
+}
+canvas.addEventListener("pointerup",release);canvas.addEventListener("pointercancel",release);
+canvas.addEventListener("pointerleave",function(){if(hover){hover=null;dirty=true;}});
+function zoomAt(sx,sy,factor){var k=Math.min(Math.max(cam.k*factor,0.12),5);var p=toWorld(sx,sy);cam.k=k;cam.x=sx-p.x*k;cam.y=sy-p.y*k;goal=null;dirty=true;}
+canvas.addEventListener("wheel",function(ev){ev.preventDefault();zoomAt(ev.clientX,ev.clientY,Math.exp(-ev.deltaY*0.0016));},{passive:false});
+canvas.addEventListener("dblclick",function(ev){var n=pick(ev.clientX,ev.clientY);if(n)focusOn(n,true);});
+
+/* ---------- details panel ---------- */
+function panelOpen(){return panel.classList.contains("open");}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function link(n,extra){return '<button type="button" data-go="'+esc(n.id)+'">'+esc(n.label)+'</button>'+(extra?'<small>'+esc(extra)+'</small>':'');}
+function chip(n){return '<button type="button" class="chip" data-go="'+esc(n.id)+'"><span class="dot" style="background:'+css[n.type]+'"></span>'+esc(n.label)+'</button>';}
+function list(title,items){if(!items.length)return "";return "<h4>"+esc(title)+"</h4><ul class=\"rel\">"+items.map(function(i){return "<li>"+i+"</li>";}).join("")+"</ul>";}
+function rel(n,kind,dir){return(dir==="out"?n.out:n.inn).filter(function(e){return e.kind===kind;}).map(function(e){return dir==="out"?e.t:e.s;});}
+function conceptsOf(p){return p.out.filter(function(e){return e.kind==="AUTHORED";}).map(function(e){return e.t;});}
+function describe(n){
+  var kindColor=css[n.type],h='<div class="kind" style="color:'+kindColor+'">'+esc(n.type)+(n.repo?" · "+esc(n.repo):"")+'</div><h2>'+esc(n.label)+'</h2>';
+  if(n.type==="concept"){
+    if(n.summary)h+="<p>"+esc(n.summary)+"</p>";
+    if(n.aliases&&n.aliases.length)h+='<p class="muted">Also called: '+n.aliases.map(esc).join(", ")+"</p>";
+    var authors=rel(n,"AUTHORED","in");
+    if(n.single&&authors[0])h+='<div class="callout"><b>Knowledge risk.</b> Only '+esc(authors[0].label)+" has touched the files behind this idea.</div>";
+    if(authors.length)h+="<h4>Written by</h4><div class=\"chips\">"+authors.map(chip).join("")+"</div>";
+    var co=n.out.concat(n.inn).filter(function(e){return e.kind==="CHANGES_WITH";}).sort(function(a,b){return(b.weight||1)-(a.weight||1);});
+    var also=n.out.concat(n.inn).filter(function(e){return e.kind==="SIMILAR";}).map(function(e){return e.s===n?e.t:e.s;});
+    if(also.length)h+='<div class="callout" style="border-color:var(--similar);background:color-mix(in srgb,var(--similar) 10%,transparent)"><b style="color:var(--similar)">Built again elsewhere.</b> The same idea exists in '+also.map(function(o){return esc(o.repo);}).join(", ")+".</div>";
+    h+=list("Also in other projects",also.map(function(o){return link(o,o.repo);}));
+    h+=list("Changes together with",co.map(function(e){var o=e.s===n?e.t:e.s;return link(o,(e.weight||1)+" commits");}));
+    h+=list("Imports",rel(n,"IMPORTS","out").map(function(o){return link(o);}));
+    h+=list("Imported by",rel(n,"IMPORTS","in").map(function(o){return link(o);}));
+    h+=list("Mentions",rel(n,"MENTIONS","out").map(function(o){return link(o);}));
+    h+=list("Mentioned by",rel(n,"MENTIONS","in").map(function(o){return link(o);}));
+    if(n.sources&&n.sources.length)h+="<h4>Source files</h4>"+n.sources.map(function(s){return '<div class="src">'+esc(s)+"</div>";}).join("");
+    if(n.file)h+='<h4>Wiki page</h4><a href="'+esc(n.file)+'">'+esc(n.file)+"</a>";
+  }else if(n.type==="person"){
+    var cs=conceptsOf(n),repos={},sole=cs.filter(function(c){return c.single;});
+    cs.forEach(function(c){repos[c.repo]=1;});
+    h+="<p>Touched the code behind <b>"+cs.length+"</b> concept"+(cs.length===1?"":"s")+" in "+Object.keys(repos).length+" project"+(Object.keys(repos).length===1?"":"s")+".</p>";
+    var projs=n.out.filter(function(e){return e.kind==="CONTRIBUTED_TO";}).sort(function(a,b){return(b.weight||1)-(a.weight||1);});
+    h+=list("Projects",projs.map(function(e){return link(e.t,(e.weight||1)+" concept"+((e.weight||1)===1?"":"s"));}));
+    if(sole.length)h+='<div class="callout"><b>Only person</b> on '+sole.length+" of them. If "+esc(n.label)+" leaves, nobody else has worked on that code.</div>";
+    h+=list("Sole author of",sole.map(function(c){return link(c,c.repo);}));
+    h+=list("Worked on",cs.filter(function(c){return !c.single;}).sort(function(a,b){return a.label.localeCompare(b.label);}).map(function(c){return link(c,c.repo);}));
+  }else{
+    var concepts=n.inn.filter(function(e){return e.kind==="PART_OF";}).map(function(e){return e.s;});
+    var people={};concepts.forEach(function(c){rel(c,"AUTHORED","in").forEach(function(p){people[p.id]=(people[p.id]||0)+1;});});
+    var ranked=Object.keys(people).sort(function(a,b){return people[b]-people[a];}).map(function(id){return byId[id];});
+    var risky=concepts.filter(function(c){return c.single;}).length;
+    h+="<p><b>"+concepts.length+"</b> concepts, <b>"+ranked.length+"</b> contributors.</p>";
+    if(risky)h+='<div class="callout"><b>'+risky+" of "+concepts.length+"</b> concepts have a single author.</div>";
+    if(ranked.length)h+="<h4>Contributors</h4><div class=\"chips\">"+ranked.map(chip).join("")+"</div>";
+    h+=list("Concepts",concepts.sort(function(a,b){return a.label.localeCompare(b.label);}).map(function(c){return link(c);}));
+  }
+  return h;
+}
+function select(n){
+  selected=n;dirty=true;
+  if(!n){panel.classList.remove("open");document.body.classList.remove("panel-open");return;}
+  detail.innerHTML=describe(n);panel.classList.add("open");document.body.classList.add("panel-open");panel.scrollTop=0;
+}
+function focusOn(n,zoom){
+  select(n);var set=Array.from(neighbours(n)).filter(visible);
+  var f=frame(set.length>1?set:[n],90);if(!zoom)f.k=Math.max(Math.min(f.k,cam.k*1.4),cam.k*0.85);moveTo(f);
+}
+panel.addEventListener("click",function(ev){var b=ev.target.closest("[data-go]");if(b&&byId[b.getAttribute("data-go")])focusOn(byId[b.getAttribute("data-go")],false);});
+document.getElementById("close").addEventListener("click",function(){select(null);});
+
+/* ---------- search ---------- */
+var q=document.getElementById("q"),results=document.getElementById("results"),active=0,found=[];
+function score(n,term){
+  var hay=[n.label].concat(n.aliases||[],n.authors||[],n.slug?[n.slug]:[]).join(" ").toLowerCase();
+  if(n.label.toLowerCase().indexOf(term)===0)return 3;
+  if(n.label.toLowerCase().indexOf(term)>=0)return 2;
+  return hay.indexOf(term)>=0?1:0;
+}
+function runSearch(){
+  var term=q.value.trim().toLowerCase();
+  if(!term){found=[];matches=null;results.innerHTML="";dirty=true;return;}
+  found=nodes.filter(visible).map(function(n){return[n,score(n,term)];}).filter(function(p){return p[1]>0;})
+    .sort(function(a,b){return b[1]-a[1]||a[0].label.localeCompare(b[0].label);}).map(function(p){return p[0];});
+  matches=new Set(found);active=0;dirty=true;
+  results.innerHTML=found.slice(0,8).map(function(n,i){return '<li role="option" aria-selected="'+(i===0)+'" data-go="'+esc(n.id)+'"><span class="dot" style="background:'+css[n.type]+'"></span>'+esc(n.label)+"<small>"+esc(n.repo||n.type)+"</small></li>";}).join("")||'<li class="muted">No match</li>';
+}
+function mark(){Array.prototype.forEach.call(results.children,function(li,i){li.setAttribute("aria-selected",String(i===active));});}
+q.addEventListener("input",runSearch);
+q.addEventListener("keydown",function(ev){
+  var shown=Math.min(found.length,8);
+  if(ev.key==="ArrowDown"&&shown){active=(active+1)%shown;mark();ev.preventDefault();}
+  else if(ev.key==="ArrowUp"&&shown){active=(active-1+shown)%shown;mark();ev.preventDefault();}
+  else if(ev.key==="Enter"&&found[active]){var n=found[active];q.value="";runSearch();focusOn(n,true);q.blur();}
+  else if(ev.key==="Escape"){q.value="";runSearch();q.blur();}
+});
+results.addEventListener("click",function(ev){var li=ev.target.closest("[data-go]");if(!li)return;var n=byId[li.getAttribute("data-go")];q.value="";runSearch();focusOn(n,true);});
+
+/* ---------- legend, risk, tools ---------- */
+function count(pred){return nodes.filter(pred).length;}
+var nt=document.getElementById("node-toggles");
+NODE_TYPES.forEach(function(t){
+  var b=document.createElement("button");b.type="button";b.className="toggle";b.setAttribute("aria-pressed",String(showNode[t[0]]));
+  b.innerHTML='<span class="dot" style="background:var(--'+t[0]+')"></span>'+t[1]+"<small>"+count(function(n){return n.type===t[0];})+"</small>";
+  b.addEventListener("click",function(){showNode[t[0]]=!showNode[t[0]];b.setAttribute("aria-pressed",String(showNode[t[0]]));if(selected&&!visible(selected))select(null);reheat(0.5);setTimeout(fit,900);});
+  nt.appendChild(b);
+});
+var et=document.getElementById("edge-toggles");
+EDGE_TYPES.forEach(function(t){
+  var n=edges.filter(function(e){return e.kind===t[0];}).length;if(!n)return;
+  var b=document.createElement("button");b.type="button";b.className="toggle";b.setAttribute("aria-pressed","true");b.title=t[4];
+  b.innerHTML='<span class="swatch" style="border-color:var(--'+t[2]+')"></span>'+t[1]+"<small>"+n+"</small>";
+  b.addEventListener("click",function(){showEdge[t[0]]=!showEdge[t[0]];b.setAttribute("aria-pressed",String(showEdge[t[0]]));if(selected)detail.innerHTML=describe(selected);reheat(0.3);});
+  if(t[0]==="CONTRIBUTED_TO")b.querySelector("small").textContent=n+" · overview";
+  et.appendChild(b);
+});
+var groupBtn=document.getElementById("group"),groupCount=0;
+Object.keys(groupOf).forEach(function(id){if(groupOf[id].lead.id===id)groupCount++;});
+document.getElementById("group-count").textContent=groupCount?groupCount+" groups":"none";
+if(!groupCount)groupBtn.disabled=true;
+groupBtn.setAttribute("aria-pressed",String(groupMode));
+groupBtn.addEventListener("click",function(){groupMode=!groupMode;groupBtn.setAttribute("aria-pressed",String(groupMode));
+  if(selected&&hiddenByGroup(selected))select(groupOf[selected.id].lead);reheat(0.6);});
+var riskBtn=document.getElementById("risk");
+document.getElementById("risk-count").textContent=(stats.single_owner||0)+" of "+(stats.concepts||0);
+riskBtn.addEventListener("click",function(){riskMode=!riskMode;riskBtn.setAttribute("aria-pressed",String(riskMode));dirty=true;});
+document.getElementById("projects").textContent=projects.map(function(p){return p.label;}).join(", ");
+document.getElementById("stats").innerHTML="<strong>"+(stats.concepts||0)+"</strong> concepts · <strong>"+(stats.people||0)+"</strong> "+(stats.people===1?"person":"people")+" · <strong>"+(stats.links||0)+"</strong> links between ideas";
+document.getElementById("zin").addEventListener("click",function(){zoomAt(W/2,H/2,1.3);});
+document.getElementById("zout").addEventListener("click",function(){zoomAt(W/2,H/2,1/1.3);});
+document.getElementById("fit").addEventListener("click",fit);
+document.getElementById("theme").addEventListener("click",function(){var t=root.getAttribute("data-theme")==="light"?"dark":"light";root.setAttribute("data-theme",t);lsSet("quire-theme",t);readColors();if(selected)detail.innerHTML=describe(selected);dirty=true;});
+document.addEventListener("keydown",function(ev){
+  if(ev.target===q)return;
+  if(ev.key==="/"){ev.preventDefault();q.focus();}
+  else if(ev.key==="Escape"){select(null);fit();}
+  else if(ev.key==="f"||ev.key==="F"){fit();}
+});
+// a link to a node (graph.html#c:repo/slug) opens on it, without the slide in
+if(location.hash){var start=byId[decodeURIComponent(location.hash.slice(1))];
+  if(start){document.body.classList.add("still");focusOn(start,true);cam=goal?goal.to:cam;goal=null;
+    requestAnimationFrame(function(){requestAnimationFrame(function(){document.body.classList.remove("still");});});}}
+})();
+</script>
+</body>
+</html>

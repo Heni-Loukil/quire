@@ -1,0 +1,19 @@
+# virtual environment
+.venv/
+
+# python
+__pycache__/
+*.pyc
+*.egg-info/
+
+# tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# generated wikis — never commit these, they contain client code
+wiki/
+# stray caches committed before .gitignore existed
+
+# local vector index
+qdrant_data/
